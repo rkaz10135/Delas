@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { createBot } from "./bot/bot";
 
 const rawPort = process.env["PORT"];
 
@@ -23,3 +24,18 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 });
+
+// Start Telegram bot (long polling)
+if (process.env["TELEGRAM_BOT_TOKEN"]) {
+  try {
+    const bot = createBot();
+    bot.start({
+      onStart: () => logger.info("Telegram bot started (polling)"),
+    });
+    logger.info("Telegram bot initializing...");
+  } catch (err) {
+    logger.error({ err }, "Failed to start Telegram bot");
+  }
+} else {
+  logger.warn("TELEGRAM_BOT_TOKEN not set — Telegram bot is disabled");
+}

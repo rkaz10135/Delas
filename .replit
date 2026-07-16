@@ -18,3 +18,13 @@ expertMode = true
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
+
+[nix]
+channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+ADMIN_ID = "7085601013"
+REVIEWS_LINK = "https://t.me/alone_us_otziv"
+SUPPORT_USERNAME = "@rather_n1"
