@@ -26,7 +26,6 @@ export function ucPackagesKeyboard(): InlineKeyboard {
     keyboard.text(formatPackageLabel(pkg), `buy_uc:${pkg.id}`);
     if (index % 2 === 1) keyboard.row();
   });
-  // If odd number, add row after last
   if (UC_PACKAGES.length % 2 !== 0) keyboard.row();
   return keyboard;
 }
@@ -34,21 +33,29 @@ export function ucPackagesKeyboard(): InlineKeyboard {
 export function paymentMethodKeyboard(orderId: string): InlineKeyboard {
   const hasCryptoBot = !!process.env["CRYPTO_BOT_TOKEN"];
   const hasLava = !!(process.env["LAVA_SHOP_ID"] && process.env["LAVA_API_KEY"]);
-
   const kb = new InlineKeyboard();
-
-  if (hasCryptoBot) {
-    kb.text("💎 Оплатить криптой (CryptoBot)", `pay:cryptobot:${orderId}`).row();
-  }
-  if (hasLava) {
-    kb.text("💳 Оплатить картой / СБП (Lava)", `pay:lava:${orderId}`).row();
-  }
+  if (hasCryptoBot) kb.text("💎 Оплатить криптой (CryptoBot)", `pay:cryptobot:${orderId}`).row();
+  if (hasLava) kb.text("💳 Оплатить картой / СБП (Lava)", `pay:lava:${orderId}`).row();
   kb.text("👤 Ручная оплата (реквизиты)", `pay:manual:${orderId}`).row();
   kb.text("❌ Отмена", `pay:cancel:${orderId}`);
-
   return kb;
 }
 
-export function cancelKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text("❌ Отмена", "cancel_order");
+export function adminOrderKeyboard(orderId: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("✅ Выдать", `order:approve:${orderId}`)
+    .text("❌ Отказать", `order:reject:${orderId}`);
+}
+
+export function broadcastConfirmKeyboard(fromChatId: number, msgId: number): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("✅ Разослать", `broadcast:confirm:${fromChatId}:${msgId}`)
+    .text("❌ Отмена", "broadcast:cancel");
+}
+
+export function adminPanelKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("📢 Рассылка", "admin:broadcast").row()
+    .text("💳 Реквизиты", "admin:requisites").row()
+    .text("📊 Статистика", "admin:stats");
 }
