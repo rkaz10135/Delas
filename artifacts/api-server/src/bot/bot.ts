@@ -10,11 +10,15 @@ import {
   broadcastConfirmKeyboard,
   adminPanelKeyboard,
 } from "./keyboards.js";
-import { getPackageById, formatPackageLabel } from "./packages.js";
+import { formatPackageLabel, UC_BASE } from "./packages.js";
 import {
   trackUser,
   getAllUserIds,
   getUserCount,
+  getUCPackages,
+  getPackageById,
+  getCurrentUCPrices,
+  updateUCPrices,
   createOrder,
   getOrder,
   updateOrder,
@@ -32,26 +36,35 @@ const ADMIN_ID = Number(process.env["ADMIN_ID"] || "0");
 const REVIEWS_LINK = process.env["REVIEWS_LINK"] || "https://t.me/alone_us_otziv";
 const SUPPORT_USERNAME = process.env["SUPPORT_USERNAME"] || "@rather_n1";
 
-// ─── Премиум-эмодзи из набора Method_UZ_UC ───────────────────────────────────
-// Работают только в тексте сообщений (parse_mode: HTML).
-// В тексте кнопок Telegram API не поддерживает custom emoji.
+// ─── Премиум-эмодзи (все три набора) ─────────────────────────────────────────
+// Работают только в тексте сообщений с parse_mode: HTML
+// В кнопках — через .icon() в keyboards.ts
 const E = {
-  fire:   `<tg-emoji emoji-id="5309829172820981326">🔥</tg-emoji>`,
-  game:   `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji>`,
-  rocket: `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji>`,
-  money:  `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji>`,
-  heart:  `<tg-emoji emoji-id="5341329691330487377">❤️</tg-emoji>`,
-  card:   `<tg-emoji emoji-id="5242339014509338484">💳</tg-emoji>`,
-  smile:  `<tg-emoji emoji-id="5341374981760623926">😊</tg-emoji>`,
-  like:   `<tg-emoji emoji-id="5309900946019463356">👍</tg-emoji>`,
+  // ── Method_UZ_UC — UC / деньги / оплата / общее ──
+  fire:       `<tg-emoji emoji-id="5309829172820981326">🔥</tg-emoji>`,
+  game:       `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji>`,
+  rocket:     `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji>`,
+  money:      `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji>`,
+  heart:      `<tg-emoji emoji-id="5341329691330487377">❤️</tg-emoji>`,
+  card:       `<tg-emoji emoji-id="5242339014509338484">💳</tg-emoji>`,
+  smile:      `<tg-emoji emoji-id="5341374981760623926">😊</tg-emoji>`,
+  like:       `<tg-emoji emoji-id="5309900946019463356">👍</tg-emoji>`,
+  // ── primeASTARTA_by_TgEmodziBot — PUBG / VIP / успех ──
+  gem:        `<tg-emoji emoji-id="5411239578382123177">💎</tg-emoji>`,
+  crown:      `<tg-emoji emoji-id="5408978132071891887">👑</tg-emoji>`,
+  star:       `<tg-emoji emoji-id="5408865737072723534">🌟</tg-emoji>`,
+  check:      `<tg-emoji emoji-id="5408975945933538339">✅</tg-emoji>`,
+  cart:       `<tg-emoji emoji-id="5411296443749121873">🛒</tg-emoji>`,
+  gun:        `<tg-emoji emoji-id="5411467246008549857">🔫</tg-emoji>`,
+  pubgGame:   `<tg-emoji emoji-id="5312471814658605731">🎮</tg-emoji>`,
+  trophy:     `<tg-emoji emoji-id="5409095620902275464">🏆</tg-emoji>`,
+  // ── GamingPack_M — Steam / общий гейминг ──
+  joystick:   `<tg-emoji emoji-id="5811984366678576535">🕹</tg-emoji>`,
+  controller: `<tg-emoji emoji-id="5811944913108998557">🎮</tg-emoji>`,
 } as const;
 
 function initialSession(): SessionData {
-  return {
-    step: "idle",
-    selectedPackage: null,
-    orderId: null,
-  };
+  return { step: "idle", selectedPackage: null, orderId: null };
 }
 
 function isAdmin(ctx: BotContext): boolean {
@@ -63,22 +76,19 @@ export function createBot(): Bot<BotContext> {
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
 
   const bot = new Bot<BotContext>(token);
-
   bot.use(session<SessionData, BotContext>({ initial: initialSession }));
-
-  // Track every user who interacts with the bot
   bot.use(async (ctx, next) => {
     if (ctx.from?.id) trackUser(ctx.from.id);
     await next();
   });
 
-  // ─── /start ────────────────────────────────────────────────────────────────
+  // ─── /start ──────────────────────────────────────────────────────────────
   bot.command("start", async (ctx) => {
     ctx.session = initialSession();
     const name = ctx.from?.first_name ?? "друг";
     await ctx.reply(
       `Добро пожаловать, <b>${name}</b>! ${E.fire}\n\n` +
-        `${E.game} Автоматический бот пополнения <b>UC для PUBG Mobile</b>.\n` +
+        `${E.pubgGame} Автоматический бот пополнения <b>UC для PUBG Mobile</b>.\n` +
         `${E.rocket} Мгновенная доставка UC на ваш аккаунт <b>24/7</b>.\n` +
         `${E.money} Выгодные цены и большой выбор пакетов UC.\n` +
         `${E.heart} Покупки полностью защищены — чек по запросу.`,
@@ -86,30 +96,26 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  // ─── /admin — панель администратора ──────────────────────────────────────
+  // ─── /admin ───────────────────────────────────────────────────────────────
   bot.command("admin", async (ctx) => {
-    if (!isAdmin(ctx)) {
-      await ctx.reply("⛔ Нет доступа.");
-      return;
-    }
+    if (!isAdmin(ctx)) { await ctx.reply("⛔ Нет доступа."); return; }
     ctx.session = initialSession();
     const stats = getAllOrders();
     const completed = stats.filter((o) => o.status === "completed").length;
     const pending = stats.filter((o) =>
       ["pending", "awaiting_screenshot", "awaiting_approval"].includes(o.status),
     ).length;
-
     await ctx.reply(
       `⚙️ <b>Панель администратора</b>\n\n` +
         `👥 Пользователей: <b>${getUserCount()}</b>\n` +
         `📦 Заказов всего: <b>${stats.length}</b>\n` +
-        `✅ Выполнено: <b>${completed}</b>\n` +
+        `${E.check} Выполнено: <b>${completed}</b>\n` +
         `⏳ В ожидании: <b>${pending}</b>`,
       { parse_mode: "HTML", reply_markup: adminPanelKeyboard() },
     );
   });
 
-  // ─── Admin panel inline buttons ──────────────────────────────────────────
+  // ─── Admin: рассылка ─────────────────────────────────────────────────────
   bot.callbackQuery("admin:broadcast", async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
     ctx.session = { ...initialSession(), step: "awaiting_broadcast_msg" };
@@ -123,6 +129,7 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
+  // ─── Admin: реквизиты ────────────────────────────────────────────────────
   bot.callbackQuery("admin:requisites", async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
     ctx.session = { ...initialSession(), step: "awaiting_requisites" };
@@ -130,12 +137,33 @@ export function createBot(): Bot<BotContext> {
     await ctx.reply(
       `${E.card} <b>Реквизиты для оплаты</b>\n\n` +
         `Текущие реквизиты:\n<code>${getRequisites()}</code>\n\n` +
-        `Отправьте новый текст реквизитов (можно с эмодзи и форматированием).\n` +
+        `Отправьте новый текст реквизитов.\n` +
         `<i>Для отмены отправьте /admin</i>`,
       { parse_mode: "HTML" },
     );
   });
 
+  // ─── Admin: изменить цены UC ──────────────────────────────────────────────
+  bot.callbackQuery("admin:prices", async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
+    ctx.session = { ...initialSession(), step: "awaiting_prices" };
+    await ctx.answerCallbackQuery();
+
+    const pkgs = getUCPackages();
+    const priceList = pkgs.map((p, i) => `${i + 1}. ${p.uc} UC → <b>${p.price}₽</b>`).join("\n");
+    const example = getCurrentUCPrices().join(",");
+
+    await ctx.reply(
+      `${E.money} <b>Изменить цены UC</b>\n\n` +
+        `<b>Текущие цены (${pkgs.length} пакетов):</b>\n${priceList}\n\n` +
+        `Отправьте новые цены через запятую — <b>${pkgs.length} чисел</b> в том же порядке:\n` +
+        `<code>${example}</code>\n\n` +
+        `<i>Для отмены отправьте /admin</i>`,
+      { parse_mode: "HTML" },
+    );
+  });
+
+  // ─── Admin: статистика ───────────────────────────────────────────────────
   bot.callbackQuery("admin:stats", async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
     await ctx.answerCallbackQuery();
@@ -147,12 +175,11 @@ export function createBot(): Bot<BotContext> {
     const totalRub = all
       .filter((o) => o.status === "completed")
       .reduce((s, o) => s + o.package.price, 0);
-
     await ctx.reply(
-      `📊 <b>Статистика</b>\n\n` +
+      `${E.trophy} <b>Статистика</b>\n\n` +
         `👥 Пользователей: <b>${getUserCount()}</b>\n` +
         `📦 Заказов: <b>${all.length}</b>\n` +
-        `✅ Выполнено: <b>${byStatus["completed"] ?? 0}</b>\n` +
+        `${E.check} Выполнено: <b>${byStatus["completed"] ?? 0}</b>\n` +
         `⏳ Ожидают: <b>${(byStatus["awaiting_approval"] ?? 0) + (byStatus["awaiting_screenshot"] ?? 0)}</b>\n` +
         `❌ Отклонено: <b>${byStatus["rejected"] ?? 0}</b>\n` +
         `${E.money} Оборот (выполненные): <b>${totalRub.toLocaleString("ru-RU")}₽</b>`,
@@ -163,47 +190,33 @@ export function createBot(): Bot<BotContext> {
   // ─── Admin: получить сообщение для рассылки ───────────────────────────────
   bot.on("message", async (ctx, next) => {
     if (!isAdmin(ctx) || ctx.session.step !== "awaiting_broadcast_msg") {
-      await next();
-      return;
+      await next(); return;
     }
     ctx.session = initialSession();
     const fromChatId = ctx.chat.id;
     const msgId = ctx.message.message_id;
-
     await ctx.reply(
       `📢 Сообщение получено.\n\nРазослать <b>${getUserCount()}</b> пользователям?`,
-      {
-        parse_mode: "HTML",
-        reply_markup: broadcastConfirmKeyboard(fromChatId, msgId),
-      },
+      { parse_mode: "HTML", reply_markup: broadcastConfirmKeyboard(fromChatId, msgId) },
     );
   });
 
-  // ─── Admin: подтвердить рассылку ──────────────────────────────────────────
+  // ─── Admin: подтвердить рассылку ─────────────────────────────────────────
   bot.callbackQuery(/^broadcast:confirm:(\d+):(\d+)$/, async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
     const fromChatId = Number(ctx.match[1]);
     const msgId = Number(ctx.match[2]);
-
     await ctx.answerCallbackQuery("Рассылка запущена...");
     await ctx.editMessageText("⏳ Рассылка начата...");
-
     const ids = getAllUserIds();
-    let ok = 0;
-    let fail = 0;
-
+    let ok = 0; let fail = 0;
     for (const uid of ids) {
-      try {
-        await ctx.api.copyMessage(uid, fromChatId, msgId);
-        ok++;
-      } catch {
-        fail++;
-      }
+      try { await ctx.api.copyMessage(uid, fromChatId, msgId); ok++; }
+      catch { fail++; }
       await new Promise((r) => setTimeout(r, 50));
     }
-
     await ctx.reply(
-      `📢 <b>Рассылка завершена</b>\n\n✅ Отправлено: ${ok}\n❌ Ошибок: ${fail}`,
+      `📢 <b>Рассылка завершена</b>\n\n${E.check} Отправлено: ${ok}\n❌ Ошибок: ${fail}`,
       { parse_mode: "HTML" },
     );
   });
@@ -216,43 +229,66 @@ export function createBot(): Bot<BotContext> {
 
   // ─── Admin: установить реквизиты ─────────────────────────────────────────
   bot.on("message:text", async (ctx, next) => {
-    if (!isAdmin(ctx) || ctx.session.step !== "awaiting_requisites") {
-      await next();
-      return;
-    }
+    if (!isAdmin(ctx) || ctx.session.step !== "awaiting_requisites") { await next(); return; }
     const text = ctx.message.text.trim();
     setRequisites(text);
     ctx.session = initialSession();
     await ctx.reply(
-      `✅ Реквизиты обновлены:\n\n<code>${text}</code>`,
+      `${E.check} Реквизиты обновлены:\n\n<code>${text}</code>`,
       { parse_mode: "HTML", reply_markup: adminPanelKeyboard() },
     );
   });
 
-  // ─── Admin: подтвердить / отклонить заказ ────────────────────────────────
+  // ─── Admin: установить цены UC ────────────────────────────────────────────
+  bot.on("message:text", async (ctx, next) => {
+    if (!isAdmin(ctx) || ctx.session.step !== "awaiting_prices") { await next(); return; }
+    const text = ctx.message.text.trim();
+    const parts = text.split(/[,\s]+/).map((s) => Number(s.trim())).filter((n) => !isNaN(n));
+
+    if (parts.length !== UC_BASE.length) {
+      await ctx.reply(
+        `❌ Неверное количество цен.\n` +
+          `Нужно <b>${UC_BASE.length}</b> чисел, вы прислали <b>${parts.length}</b>.\n\n` +
+          `Попробуйте ещё раз или отправьте /admin для отмены.`,
+        { parse_mode: "HTML" },
+      );
+      return;
+    }
+    if (parts.some((p) => p <= 0)) {
+      await ctx.reply("❌ Все цены должны быть положительными числами. Попробуйте ещё раз:");
+      return;
+    }
+
+    updateUCPrices(parts);
+    ctx.session = initialSession();
+
+    const pkgs = getUCPackages();
+    const priceList = pkgs.map((p, i) => `${i + 1}. ${p.uc} UC → <b>${p.price}₽</b>`).join("\n");
+    await ctx.reply(
+      `${E.check} <b>Цены обновлены!</b>\n\n${priceList}`,
+      { parse_mode: "HTML", reply_markup: adminPanelKeyboard() },
+    );
+  });
+
+  // ─── Admin: одобрить / отклонить заказ ───────────────────────────────────
   bot.callbackQuery(/^order:(approve|reject):(.+)$/, async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
     const action = ctx.match[1] as "approve" | "reject";
     const orderId = ctx.match[2];
     const order = getOrder(orderId);
-
-    if (!order) {
-      await ctx.answerCallbackQuery("Заказ не найден");
-      return;
-    }
+    if (!order) { await ctx.answerCallbackQuery("Заказ не найден"); return; }
 
     if (action === "approve") {
       updateOrder(orderId, { status: "completed" });
       await ctx.answerCallbackQuery("✅ Выдано");
       await ctx.editMessageReplyMarkup({ reply_markup: undefined });
-      await ctx.reply(`✅ Заказ <b>#${orderId}</b> — ВЫДАН`, { parse_mode: "HTML" });
-
+      await ctx.reply(`${E.check} Заказ <b>#${orderId}</b> — ВЫДАН`, { parse_mode: "HTML" });
       try {
         await ctx.api.sendMessage(
           order.userId,
           `${E.like} <b>Ваш заказ выполнен!</b>\n\n` +
             `📦 ${formatPackageLabel(order.package)}\n` +
-            `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
+            `${E.pubgGame} PUBG ID: <code>${order.pubgId}</code>\n` +
             `🔖 Заказ: <b>#${orderId}</b>\n\n` +
             `${E.rocket} UC зачислены на ваш аккаунт. ${E.heart} Спасибо за покупку!`,
           { parse_mode: "HTML" },
@@ -263,7 +299,6 @@ export function createBot(): Bot<BotContext> {
       await ctx.answerCallbackQuery("❌ Отклонено");
       await ctx.editMessageReplyMarkup({ reply_markup: undefined });
       await ctx.reply(`❌ Заказ <b>#${orderId}</b> — ОТКЛОНЁН`, { parse_mode: "HTML" });
-
       try {
         await ctx.api.sendMessage(
           order.userId,
@@ -290,21 +325,21 @@ export function createBot(): Bot<BotContext> {
     await ctx.reply(
       `${E.rocket} Пополнение происходит автоматически в течение <b>1–5 минут</b>.\n` +
         `📌 Пополнение доступно на все регионы, кроме Китая, Кореи, Тайваня и Вьетнама.\n\n` +
-        `${E.game} Выберите пакет UC:`,
+        `${E.money} Выберите пакет UC:`,
       { parse_mode: "HTML", reply_markup: ucPackagesKeyboard() },
     );
   });
 
-  bot.hears("💎 VIP", async (ctx) => {
+  bot.hears("VIP", async (ctx) => {
     await ctx.reply(
-      `💎 <b>VIP-пакеты</b>\n\nДля уточнения актуальных цен и наличия VIP обращайтесь к оператору: ${SUPPORT_USERNAME}`,
+      `${E.crown} <b>VIP-пакеты</b>\n\nДля уточнения актуальных цен и наличия VIP обращайтесь к оператору: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: buyMenuKeyboard() },
     );
   });
 
-  bot.hears("🎫 Боевой пропуск (ПП)", async (ctx) => {
+  bot.hears("Боевой пропуск (ПП)", async (ctx) => {
     await ctx.reply(
-      `🎫 <b>Боевой пропуск</b>\n\nДля уточнения актуальных цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
+      `${E.star} <b>Боевой пропуск</b>\n\nДля уточнения актуальных цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: buyMenuKeyboard() },
     );
   });
@@ -316,16 +351,16 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  bot.hears("💠 Пополнить Steam", async (ctx) => {
+  bot.hears("Пополнить Steam", async (ctx) => {
     await ctx.reply(
-      `💠 <b>Пополнение Steam</b>\n\nДля заказа обращайтесь к оператору: ${SUPPORT_USERNAME}`,
+      `${E.controller} <b>Пополнение Steam</b>\n\nДля заказа обращайтесь к оператору: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
 
   bot.hears("Все игры", async (ctx) => {
     await ctx.reply(
-      `${E.game} <b>Все игры</b>\n\nДля уточнения списка игр и цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
+      `${E.joystick} <b>Все игры</b>\n\nДля уточнения списка игр и цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
@@ -333,18 +368,16 @@ export function createBot(): Bot<BotContext> {
   bot.hears("Помощь", async (ctx) => {
     await ctx.reply(
       `${E.smile} <b>Часто задаваемые вопросы</b>\n\n` +
-        `<b>1)</b> Зачисление может идти до 3 минут. Если вы приобрели 720UC, сначала придёт 660UC, потом 60UC. Так же с другими пакетами:\n` +
-        `  • 180UC = 60 + 60 + 60\n\n` +
-        `На аккаунт приходят все UC\n` +
+        `<b>1)</b> Зачисление идёт до 3 минут. Пакеты разбиваются:\n` +
+        `  • 180 UC = 60 + 60 + 60\n` +
+        `  • 720 UC = 660 + 60\n\n` +
         `В «подарок за покупку» засчитает часть:\n` +
-        `  • С 325 UC → засчитывается 300\n` +
-        `  • С 660 UC → засчитывается 600\n` +
-        `  • С 1800 UC → засчитывается 1500\n` +
-        `  • С 3850 UC → засчитывается 3000\n` +
-        `  • С 8100 UC → засчитывается 6000\n\n` +
-        `<b>2)</b> Мы оплачиваем комиссию платёжной системы, поэтому цены могут быть чуть выше.\n\n` +
-        `<b>3)</b> Более <b>100 000 заказов</b> выполнено через бота — 100% клиентов получили UC. ${E.like}\n` +
-        `Если что-то пошло не так — пишите: ${SUPPORT_USERNAME}`,
+        `  • С 325 UC → 300 • С 660 UC → 600\n` +
+        `  • С 1800 UC → 1500 • С 3850 UC → 3000\n` +
+        `  • С 8100 UC → 6000\n\n` +
+        `<b>2)</b> Мы оплачиваем комиссию платёжной системы, поэтому цены чуть выше.\n\n` +
+        `<b>3)</b> Более <b>100 000 заказов</b> выполнено — 100% клиентов получили UC. ${E.like}\n` +
+        `Проблемы? Пишите: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
@@ -368,18 +401,17 @@ export function createBot(): Bot<BotContext> {
   bot.callbackQuery(/^buy_uc:(.+)$/, async (ctx) => {
     const pkg = getPackageById(ctx.match[1]);
     if (!pkg) { await ctx.answerCallbackQuery("Пакет не найден"); return; }
-
     ctx.session.selectedPackage = pkg;
     ctx.session.step = "awaiting_pubg_id";
     await ctx.answerCallbackQuery();
     await ctx.reply(
-      `${E.game} Вы выбрали: <b>${formatPackageLabel(pkg)}</b>\n\n` +
+      `${E.money} Вы выбрали: ${formatPackageLabel(pkg)}\n\n` +
         `Введите ваш <b>PUBG Mobile ID</b> (только цифры):`,
       { parse_mode: "HTML" },
     );
   });
 
-  // ─── Ввод PUBG ID ────────────────────────────────────────────────────────
+  // ─── Ввод PUBG ID ─────────────────────────────────────────────────────────
   bot.on("message:text", async (ctx, next) => {
     if (ctx.session.step !== "awaiting_pubg_id") { await next(); return; }
     const text = ctx.message.text.trim();
@@ -390,32 +422,23 @@ export function createBot(): Bot<BotContext> {
     const pkg = ctx.session.selectedPackage;
     if (!pkg) {
       ctx.session = initialSession();
-      await ctx.reply(
-        `${E.smile} Произошла ошибка. Начните заново.`,
-        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
-      );
+      await ctx.reply(`${E.smile} Произошла ошибка. Начните заново.`,
+        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() });
       return;
     }
-    const order = createOrder(
-      ctx.from.id,
-      ctx.from.username,
-      ctx.from.first_name,
-      text,
-      pkg,
-      "manual",
-    );
+    const order = createOrder(ctx.from.id, ctx.from.username, ctx.from.first_name, text, pkg, "manual");
     ctx.session.orderId = order.id;
     ctx.session.step = "awaiting_payment_method";
     await ctx.reply(
-      `✅ PUBG ID принят: <code>${text}</code>\n` +
-        `📦 Пакет: <b>${formatPackageLabel(pkg)}</b>\n` +
+      `${E.check} PUBG ID принят: <code>${text}</code>\n` +
+        `📦 Пакет: ${formatPackageLabel(pkg)}\n` +
         `🔖 Заказ: <b>#${order.id}</b>\n\n` +
         `${E.card} Выберите способ оплаты:`,
       { parse_mode: "HTML", reply_markup: paymentMethodKeyboard(order.id) },
     );
   });
 
-  // ─── Выбор способа оплаты ────────────────────────────────────────────────
+  // ─── Выбор способа оплаты ─────────────────────────────────────────────────
   bot.callbackQuery(/^pay:(cryptobot|lava|manual|cancel):(.+)$/, async (ctx) => {
     const method = ctx.match[1] as "cryptobot" | "lava" | "manual" | "cancel";
     const orderId = ctx.match[2];
@@ -427,10 +450,7 @@ export function createBot(): Bot<BotContext> {
       updateOrder(orderId, { status: "cancelled" });
       await ctx.answerCallbackQuery("Заказ отменён");
       await ctx.editMessageText("❌ Заказ отменён.");
-      await ctx.reply(
-        `${E.smile} Главное меню:`,
-        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
-      );
+      await ctx.reply(`${E.smile} Главное меню:`, { parse_mode: "HTML", reply_markup: mainMenuKeyboard() });
       return;
     }
 
@@ -447,11 +467,11 @@ export function createBot(): Bot<BotContext> {
       }
       updateOrder(orderId, { status: "pending", paymentMethod: "cryptobot", paymentUrl: invoice.url });
       await ctx.editMessageText(
-        `💎 <b>Оплата криптовалютой</b>\n\n` +
+        `${E.gem} <b>Оплата криптовалютой</b>\n\n` +
           `📦 ${formatPackageLabel(order.package)}\n` +
-          `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
+          `${E.pubgGame} PUBG ID: <code>${order.pubgId}</code>\n` +
           `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-          `${E.rocket} Нажмите кнопку ниже для оплаты. UC поступят в течение <b>1–5 минут</b>.`,
+          `${E.rocket} Нажмите кнопку ниже. UC поступят в течение <b>1–5 минут</b>.`,
         {
           parse_mode: "HTML",
           reply_markup: { inline_keyboard: [[{ text: "💳 Оплатить", url: invoice.url }]] },
@@ -472,9 +492,9 @@ export function createBot(): Bot<BotContext> {
       await ctx.editMessageText(
         `${E.card} <b>Оплата картой / СБП</b>\n\n` +
           `📦 ${formatPackageLabel(order.package)}\n` +
-          `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
+          `${E.pubgGame} PUBG ID: <code>${order.pubgId}</code>\n` +
           `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-          `${E.rocket} Нажмите кнопку ниже для оплаты. UC поступят в течение <b>1–5 минут</b>.`,
+          `${E.rocket} Нажмите кнопку ниже. UC поступят в течение <b>1–5 минут</b>.`,
         {
           parse_mode: "HTML",
           reply_markup: { inline_keyboard: [[{ text: "💳 Оплатить", url: invoice.url }]] },
@@ -483,19 +503,17 @@ export function createBot(): Bot<BotContext> {
       await notifyAdmin(ctx.api, order, invoice.url);
       ctx.session = initialSession();
     } else {
-      // Manual payment — show requisites, ask for screenshot
+      // Manual payment
       updateOrder(orderId, { status: "awaiting_screenshot", paymentMethod: "manual" });
       ctx.session.orderId = orderId;
       ctx.session.step = "awaiting_screenshot";
-
       await ctx.editMessageText(
         `${E.card} <b>Ручная оплата</b>\n\n` +
           `📦 ${formatPackageLabel(order.package)}\n` +
-          `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
+          `${E.pubgGame} PUBG ID: <code>${order.pubgId}</code>\n` +
           `🔖 Заказ: <b>#${orderId}</b>\n` +
           `${E.money} Сумма: <b>${order.package.price}₽</b>\n\n` +
-          `<b>Реквизиты для оплаты:</b>\n` +
-          `<code>${getRequisites()}</code>\n\n` +
+          `<b>Реквизиты для оплаты:</b>\n<code>${getRequisites()}</code>\n\n` +
           `📸 После оплаты отправьте скриншот чека следующим сообщением.`,
         { parse_mode: "HTML" },
       );
@@ -509,46 +527,36 @@ export function createBot(): Bot<BotContext> {
     if (!orderId) { await next(); return; }
     const order = getOrder(orderId);
     if (!order) { await next(); return; }
-
     const photo = ctx.message.photo.at(-1);
     if (!photo) { await next(); return; }
 
-    updateOrder(orderId, {
-      status: "awaiting_approval",
-      screenshotFileId: photo.file_id,
-    });
+    updateOrder(orderId, { status: "awaiting_approval", screenshotFileId: photo.file_id });
     ctx.session = initialSession();
 
-    // Confirm to user
     await ctx.reply(
       `${E.like} Чек получен! Ожидайте подтверждения от администратора.\n` +
         `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-        `${E.rocket} Обычно это занимает до 10 минут. Если долго нет ответа — ${SUPPORT_USERNAME}`,
+        `${E.rocket} Обычно до 10 минут. Долго нет ответа — ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
 
-    // Notify admin with screenshot + buttons
     if (ADMIN_ID) {
       const userTag = order.username ? `@${order.username}` : `${order.firstName ?? ""} (ID: ${order.userId})`;
-      await ctx.api.sendPhoto(
-        ADMIN_ID,
-        photo.file_id,
-        {
-          caption:
-            `${E.card} <b>Чек к оплате — Заказ #${orderId}</b>\n\n` +
-            `👤 Покупатель: ${userTag}\n` +
-            `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
-            `📦 Пакет: <b>${formatPackageLabel(order.package)}</b>\n` +
-            `${E.money} Сумма: <b>${order.package.price}₽</b>\n` +
-            `🎯 Игра: PUBG Mobile`,
-          parse_mode: "HTML",
-          reply_markup: adminOrderKeyboard(orderId),
-        },
-      );
+      await ctx.api.sendPhoto(ADMIN_ID, photo.file_id, {
+        caption:
+          `${E.card} <b>Чек к оплате — Заказ #${orderId}</b>\n\n` +
+          `👤 Покупатель: ${userTag}\n` +
+          `${E.pubgGame} PUBG ID: <code>${order.pubgId}</code>\n` +
+          `📦 Пакет: ${formatPackageLabel(order.package)}\n` +
+          `${E.money} Сумма: <b>${order.package.price}₽</b>\n` +
+          `${E.gun} Игра: PUBG Mobile`,
+        parse_mode: "HTML",
+        reply_markup: adminOrderKeyboard(orderId),
+      });
     }
   });
 
-  // ─── Если пользователь отправил не фото когда ждём чек ───────────────────
+  // ─── Не фото, когда ждём чек ──────────────────────────────────────────────
   bot.on("message", async (ctx, next) => {
     if (ctx.session.step !== "awaiting_screenshot") { await next(); return; }
     await ctx.reply(
@@ -557,63 +565,51 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  // ─── cancel_order ────────────────────────────────────────────────────────
+  // ─── Отмена заказа ────────────────────────────────────────────────────────
   bot.callbackQuery("cancel_order", async (ctx) => {
     ctx.session = initialSession();
     await ctx.answerCallbackQuery("Отменено");
     await ctx.editMessageText("❌ Операция отменена.");
-    await ctx.reply(
-      `${E.smile} Главное меню:`,
-      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
-    );
+    await ctx.reply(`${E.smile} Главное меню:`, { parse_mode: "HTML", reply_markup: mainMenuKeyboard() });
   });
 
-  // ─── Fallback: текст вне диалога ─────────────────────────────────────────
+  // ─── Fallback ─────────────────────────────────────────────────────────────
   bot.on("message:text", async (ctx) => {
     if (ctx.session.step === "idle") {
-      await ctx.reply(
-        `${E.smile} Используйте кнопки меню ниже:`,
-        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
-      );
+      await ctx.reply(`${E.smile} Используйте кнопки меню ниже:`,
+        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() });
     }
   });
 
-  bot.catch((err) => {
-    logger.error({ err: err.error }, "Bot error");
-  });
-
+  bot.catch((err) => { logger.error({ err: err.error }, "Bot error"); });
   return bot;
 }
 
 async function notifyAdmin(
   api: Api,
   order: {
-    id: string;
-    userId: number;
-    username?: string;
-    firstName?: string;
-    pubgId: string;
-    package: { uc: number; price: number };
-    paymentMethod: string;
+    id: string; userId: number; username?: string; firstName?: string;
+    pubgId: string; package: { uc: number; price: number }; paymentMethod: string;
   },
   paymentUrl?: string,
 ): Promise<void> {
   if (!ADMIN_ID) return;
-  // E is not accessible here (module scope) — inline the needed ones
-  const eGame  = `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji>`;
-  const eMoney = `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji>`;
-  const eCard  = `<tg-emoji emoji-id="5242339014509338484">💳</tg-emoji>`;
-  const eRocket = `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji>`;
+  const eCart    = `<tg-emoji emoji-id="5411296443749121873">🛒</tg-emoji>`;
+  const eGame    = `<tg-emoji emoji-id="5312471814658605731">🎮</tg-emoji>`;
+  const eMoney   = `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji>`;
+  const eCard    = `<tg-emoji emoji-id="5242339014509338484">💳</tg-emoji>`;
+  const eRocket  = `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji>`;
+  const eGun     = `<tg-emoji emoji-id="5411467246008549857">🔫</tg-emoji>`;
   try {
     const userTag = order.username ? `@${order.username}` : `${order.firstName ?? ""} (ID: ${order.userId})`;
     await api.sendMessage(
       ADMIN_ID,
-      `🛒 <b>Новый заказ #${order.id}</b>\n\n` +
+      `${eCart} <b>Новый заказ #${order.id}</b>\n\n` +
         `👤 Покупатель: ${userTag}\n` +
         `${eGame} PUBG ID: <code>${order.pubgId}</code>\n` +
         `📦 Пакет: ${order.package.uc} UC\n` +
         `${eMoney} Сумма: ${order.package.price}₽\n` +
-        `🎯 Игра: PUBG Mobile\n` +
+        `${eGun} Игра: PUBG Mobile\n` +
         `${eCard} Оплата: ${order.paymentMethod}\n` +
         (paymentUrl ? `${eRocket} Ссылка: ${paymentUrl}` : ""),
       { parse_mode: "HTML" },

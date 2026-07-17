@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Order, UCPackage } from "./types.js";
+import { UC_BASE } from "./packages.js";
 
 // ─── User tracking ────────────────────────────────────────────────────────────
 const userIds = new Set<number>();
@@ -14,6 +15,25 @@ export function getAllUserIds(): number[] {
 
 export function getUserCount(): number {
   return userIds.size;
+}
+
+// ─── UC Packages (цены редактируются администратором) ─────────────────────────
+let ucPrices: number[] = UC_BASE.map((b) => b.defaultPrice);
+
+export function getUCPackages(): UCPackage[] {
+  return UC_BASE.map((b, i) => ({ id: b.id, uc: b.uc, price: ucPrices[i] ?? b.defaultPrice }));
+}
+
+export function getPackageById(id: string): UCPackage | undefined {
+  return getUCPackages().find((p) => p.id === id);
+}
+
+export function getCurrentUCPrices(): number[] {
+  return [...ucPrices];
+}
+
+export function updateUCPrices(prices: number[]): void {
+  ucPrices = prices;
 }
 
 // ─── Orders ───────────────────────────────────────────────────────────────────

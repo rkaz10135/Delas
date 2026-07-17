@@ -10,13 +10,13 @@ export type SessionStep =
   | "awaiting_payment_method"
   | "awaiting_screenshot"
   | "awaiting_broadcast_msg"
-  | "awaiting_requisites";
+  | "awaiting_requisites"
+  | "awaiting_prices";
 
 export interface SessionData {
   step: SessionStep;
   selectedPackage: UCPackage | null;
   orderId: string | null;
-  // For broadcast: store the message to copy
   broadcastFromChatId?: number;
   broadcastMessageId?: number;
 }
