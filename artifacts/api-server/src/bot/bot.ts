@@ -32,6 +32,20 @@ const ADMIN_ID = Number(process.env["ADMIN_ID"] || "0");
 const REVIEWS_LINK = process.env["REVIEWS_LINK"] || "https://t.me/alone_us_otziv";
 const SUPPORT_USERNAME = process.env["SUPPORT_USERNAME"] || "@rather_n1";
 
+// ─── Премиум-эмодзи из набора Method_UZ_UC ───────────────────────────────────
+// Работают только в тексте сообщений (parse_mode: HTML).
+// В тексте кнопок Telegram API не поддерживает custom emoji.
+const E = {
+  fire:   `<tg-emoji emoji-id="5309829172820981326">🔥</tg-emoji>`,
+  game:   `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji>`,
+  rocket: `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji>`,
+  money:  `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji>`,
+  heart:  `<tg-emoji emoji-id="5341329691330487377">❤️</tg-emoji>`,
+  card:   `<tg-emoji emoji-id="5242339014509338484">💳</tg-emoji>`,
+  smile:  `<tg-emoji emoji-id="5341374981760623926">😊</tg-emoji>`,
+  like:   `<tg-emoji emoji-id="5309900946019463356">👍</tg-emoji>`,
+} as const;
+
 function initialSession(): SessionData {
   return {
     step: "idle",
@@ -63,11 +77,11 @@ export function createBot(): Bot<BotContext> {
     ctx.session = initialSession();
     const name = ctx.from?.first_name ?? "друг";
     await ctx.reply(
-      `Добро пожаловать, <b>${name}</b>! <tg-emoji emoji-id="5309829172820981326">🔥</tg-emoji>\n\n` +
-        `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji> Автоматический бот пополнения <b>UC для PUBG Mobile</b>.\n` +
-        `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji> Мгновенная доставка UC на ваш аккаунт <b>24/7</b>.\n` +
-        `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji> Выгодные цены и большой выбор пакетов UC.\n` +
-        `<tg-emoji emoji-id="5341329691330487377">❤️</tg-emoji> Покупки полностью защищены — чек по запросу.`,
+      `Добро пожаловать, <b>${name}</b>! ${E.fire}\n\n` +
+        `${E.game} Автоматический бот пополнения <b>UC для PUBG Mobile</b>.\n` +
+        `${E.rocket} Мгновенная доставка UC на ваш аккаунт <b>24/7</b>.\n` +
+        `${E.money} Выгодные цены и большой выбор пакетов UC.\n` +
+        `${E.heart} Покупки полностью защищены — чек по запросу.`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
@@ -114,7 +128,7 @@ export function createBot(): Bot<BotContext> {
     ctx.session = { ...initialSession(), step: "awaiting_requisites" };
     await ctx.answerCallbackQuery();
     await ctx.reply(
-      `💳 <b>Реквизиты для оплаты</b>\n\n` +
+      `${E.card} <b>Реквизиты для оплаты</b>\n\n` +
         `Текущие реквизиты:\n<code>${getRequisites()}</code>\n\n` +
         `Отправьте новый текст реквизитов (можно с эмодзи и форматированием).\n` +
         `<i>Для отмены отправьте /admin</i>`,
@@ -141,7 +155,7 @@ export function createBot(): Bot<BotContext> {
         `✅ Выполнено: <b>${byStatus["completed"] ?? 0}</b>\n` +
         `⏳ Ожидают: <b>${(byStatus["awaiting_approval"] ?? 0) + (byStatus["awaiting_screenshot"] ?? 0)}</b>\n` +
         `❌ Отклонено: <b>${byStatus["rejected"] ?? 0}</b>\n` +
-        `💰 Оборот (выполненные): <b>${totalRub.toLocaleString("ru-RU")}₽</b>`,
+        `${E.money} Оборот (выполненные): <b>${totalRub.toLocaleString("ru-RU")}₽</b>`,
       { parse_mode: "HTML" },
     );
   });
@@ -185,7 +199,6 @@ export function createBot(): Bot<BotContext> {
       } catch {
         fail++;
       }
-      // Small delay to avoid Telegram flood limits
       await new Promise((r) => setTimeout(r, 50));
     }
 
@@ -237,11 +250,11 @@ export function createBot(): Bot<BotContext> {
       try {
         await ctx.api.sendMessage(
           order.userId,
-          `✅ <b>Ваш заказ выполнен!</b>\n\n` +
+          `${E.like} <b>Ваш заказ выполнен!</b>\n\n` +
             `📦 ${formatPackageLabel(order.package)}\n` +
-            `🎮 PUBG ID: <code>${order.pubgId}</code>\n` +
+            `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
             `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-            `UC зачислены на ваш аккаунт. Спасибо за покупку! 🎮`,
+            `${E.rocket} UC зачислены на ваш аккаунт. ${E.heart} Спасибо за покупку!`,
           { parse_mode: "HTML" },
         );
       } catch { /* user may have blocked the bot */ }
@@ -266,16 +279,19 @@ export function createBot(): Bot<BotContext> {
   // ─── Главное меню ─────────────────────────────────────────────────────────
   bot.hears("🎮 Купить UC / VIP / ПП", async (ctx) => {
     ctx.session = initialSession();
-    await ctx.reply("Выберите категорию:", { reply_markup: buyMenuKeyboard() });
+    await ctx.reply(
+      `${E.game} Выберите категорию:`,
+      { parse_mode: "HTML", reply_markup: buyMenuKeyboard() },
+    );
   });
 
   bot.hears("💰 Купить UC", async (ctx) => {
     ctx.session = initialSession();
     await ctx.reply(
-      "✅ Пополнение происходит автоматически в течение 1–5 минут.\n" +
-        "📌 Пополнение доступно на все регионы, кроме Китая, Кореи, Тайваня и Вьетнама.\n\n" +
-        "Выберите пакет UC:",
-      { reply_markup: ucPackagesKeyboard() },
+      `${E.rocket} Пополнение происходит автоматически в течение <b>1–5 минут</b>.\n` +
+        `📌 Пополнение доступно на все регионы, кроме Китая, Кореи, Тайваня и Вьетнама.\n\n` +
+        `${E.game} Выберите пакет UC:`,
+      { parse_mode: "HTML", reply_markup: ucPackagesKeyboard() },
     );
   });
 
@@ -309,37 +325,43 @@ export function createBot(): Bot<BotContext> {
 
   bot.hears("🎮 Все игры", async (ctx) => {
     await ctx.reply(
-      `🎮 <b>Все игры</b>\n\nДля уточнения списка игр и цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
+      `${E.game} <b>Все игры</b>\n\nДля уточнения списка игр и цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
 
   bot.hears("❓ Помощь", async (ctx) => {
     await ctx.reply(
-      `1) Зачисление может идти до 3 минут, если вы приобрели 720UC, то сначала вам придёт 660UC, а потом 60UC, также с другими паками, например: 180UC = 60 UC + 60 UC + 60 UC\n\n` +
+      `${E.smile} <b>Часто задаваемые вопросы</b>\n\n` +
+        `<b>1)</b> Зачисление может идти до 3 минут. Если вы приобрели 720UC, сначала придёт 660UC, потом 60UC. Так же с другими пакетами:\n` +
+        `  • 180UC = 60 + 60 + 60\n\n` +
         `На аккаунт приходят все UC\n` +
-        `В «подарок за покупку» засчитает часть\n` +
-        `С 325 юс засчитывается 300\n` +
-        `С 660 юс засчитывается 600\n` +
-        `С 1800 юс засчитывается 1500\n` +
-        `С 3850 юс засчитывается 3000\n` +
-        `С 8100 юс засчитывается 6000\n\n` +
-        `2) Мы платим комиссию за использование платёжной системы, поэтому цены могут быть чуть выше\n\n` +
-        `3) Более 100.000 заказов были сделаны через бота и 100% людей получили свои UC, если у вас что-то произошло, просто напишите ${SUPPORT_USERNAME}`,
-      { reply_markup: mainMenuKeyboard() },
+        `В «подарок за покупку» засчитает часть:\n` +
+        `  • С 325 UC → засчитывается 300\n` +
+        `  • С 660 UC → засчитывается 600\n` +
+        `  • С 1800 UC → засчитывается 1500\n` +
+        `  • С 3850 UC → засчитывается 3000\n` +
+        `  • С 8100 UC → засчитывается 6000\n\n` +
+        `<b>2)</b> Мы оплачиваем комиссию платёжной системы, поэтому цены могут быть чуть выше.\n\n` +
+        `<b>3)</b> Более <b>100 000 заказов</b> выполнено через бота — 100% клиентов получили UC. ${E.like}\n` +
+        `Если что-то пошло не так — пишите: ${SUPPORT_USERNAME}`,
+      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
 
   bot.hears("📝 Отзывы", async (ctx) => {
     await ctx.reply(
-      `📋 Отзывы — ${REVIEWS_LINK}\n🔧 Тех.поддержка — ${SUPPORT_USERNAME}`,
-      { reply_markup: mainMenuKeyboard() },
+      `${E.heart} <b>Отзывы</b> — ${REVIEWS_LINK}\n🔧 <b>Тех. поддержка</b> — ${SUPPORT_USERNAME}`,
+      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
 
   bot.hears("◀️ Назад в меню", async (ctx) => {
     ctx.session = initialSession();
-    await ctx.reply("Главное меню:", { reply_markup: mainMenuKeyboard() });
+    await ctx.reply(
+      `${E.smile} Главное меню:`,
+      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
+    );
   });
 
   // ─── Выбор пакета UC ──────────────────────────────────────────────────────
@@ -351,7 +373,7 @@ export function createBot(): Bot<BotContext> {
     ctx.session.step = "awaiting_pubg_id";
     await ctx.answerCallbackQuery();
     await ctx.reply(
-      `Вы выбрали: <b>${formatPackageLabel(pkg)}</b>\n\n` +
+      `${E.game} Вы выбрали: <b>${formatPackageLabel(pkg)}</b>\n\n` +
         `Введите ваш <b>PUBG Mobile ID</b> (только цифры):`,
       { parse_mode: "HTML" },
     );
@@ -368,7 +390,10 @@ export function createBot(): Bot<BotContext> {
     const pkg = ctx.session.selectedPackage;
     if (!pkg) {
       ctx.session = initialSession();
-      await ctx.reply("Произошла ошибка. Начните заново.", { reply_markup: mainMenuKeyboard() });
+      await ctx.reply(
+        `${E.smile} Произошла ошибка. Начните заново.`,
+        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
+      );
       return;
     }
     const order = createOrder(
@@ -385,7 +410,7 @@ export function createBot(): Bot<BotContext> {
       `✅ PUBG ID принят: <code>${text}</code>\n` +
         `📦 Пакет: <b>${formatPackageLabel(pkg)}</b>\n` +
         `🔖 Заказ: <b>#${order.id}</b>\n\n` +
-        `Выберите способ оплаты:`,
+        `${E.card} Выберите способ оплаты:`,
       { parse_mode: "HTML", reply_markup: paymentMethodKeyboard(order.id) },
     );
   });
@@ -402,7 +427,10 @@ export function createBot(): Bot<BotContext> {
       updateOrder(orderId, { status: "cancelled" });
       await ctx.answerCallbackQuery("Заказ отменён");
       await ctx.editMessageText("❌ Заказ отменён.");
-      await ctx.reply("Главное меню:", { reply_markup: mainMenuKeyboard() });
+      await ctx.reply(
+        `${E.smile} Главное меню:`,
+        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
+      );
       return;
     }
 
@@ -421,9 +449,9 @@ export function createBot(): Bot<BotContext> {
       await ctx.editMessageText(
         `💎 <b>Оплата криптовалютой</b>\n\n` +
           `📦 ${formatPackageLabel(order.package)}\n` +
-          `👤 PUBG ID: <code>${order.pubgId}</code>\n` +
+          `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
           `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-          `Нажмите кнопку ниже для оплаты. После оплаты UC поступят в течение 1–5 минут.`,
+          `${E.rocket} Нажмите кнопку ниже для оплаты. UC поступят в течение <b>1–5 минут</b>.`,
         {
           parse_mode: "HTML",
           reply_markup: { inline_keyboard: [[{ text: "💳 Оплатить", url: invoice.url }]] },
@@ -442,11 +470,11 @@ export function createBot(): Bot<BotContext> {
       }
       updateOrder(orderId, { status: "pending", paymentMethod: "lava", paymentUrl: invoice.url });
       await ctx.editMessageText(
-        `💳 <b>Оплата картой / СБП</b>\n\n` +
+        `${E.card} <b>Оплата картой / СБП</b>\n\n` +
           `📦 ${formatPackageLabel(order.package)}\n` +
-          `👤 PUBG ID: <code>${order.pubgId}</code>\n` +
+          `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
           `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-          `Нажмите кнопку ниже для оплаты. После оплаты UC поступят в течение 1–5 минут.`,
+          `${E.rocket} Нажмите кнопку ниже для оплаты. UC поступят в течение <b>1–5 минут</b>.`,
         {
           parse_mode: "HTML",
           reply_markup: { inline_keyboard: [[{ text: "💳 Оплатить", url: invoice.url }]] },
@@ -461,14 +489,14 @@ export function createBot(): Bot<BotContext> {
       ctx.session.step = "awaiting_screenshot";
 
       await ctx.editMessageText(
-        `👤 <b>Ручная оплата</b>\n\n` +
+        `${E.card} <b>Ручная оплата</b>\n\n` +
           `📦 ${formatPackageLabel(order.package)}\n` +
-          `👤 PUBG ID: <code>${order.pubgId}</code>\n` +
+          `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
           `🔖 Заказ: <b>#${orderId}</b>\n` +
-          `💰 Сумма: <b>${order.package.price}₽</b>\n\n` +
+          `${E.money} Сумма: <b>${order.package.price}₽</b>\n\n` +
           `<b>Реквизиты для оплаты:</b>\n` +
           `<code>${getRequisites()}</code>\n\n` +
-          `После оплаты отправьте скриншот чека следующим сообщением.`,
+          `📸 После оплаты отправьте скриншот чека следующим сообщением.`,
         { parse_mode: "HTML" },
       );
     }
@@ -493,9 +521,9 @@ export function createBot(): Bot<BotContext> {
 
     // Confirm to user
     await ctx.reply(
-      `✅ Чек получен! Ожидайте подтверждения от администратора.\n` +
+      `${E.like} Чек получен! Ожидайте подтверждения от администратора.\n` +
         `🔖 Заказ: <b>#${orderId}</b>\n\n` +
-        `Обычно это занимает до 10 минут. Если долго нет ответа — ${SUPPORT_USERNAME}`,
+        `${E.rocket} Обычно это занимает до 10 минут. Если долго нет ответа — ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
 
@@ -507,11 +535,11 @@ export function createBot(): Bot<BotContext> {
         photo.file_id,
         {
           caption:
-            `💳 <b>Чек к оплате — Заказ #${orderId}</b>\n\n` +
+            `${E.card} <b>Чек к оплате — Заказ #${orderId}</b>\n\n` +
             `👤 Покупатель: ${userTag}\n` +
-            `🎮 PUBG ID: <code>${order.pubgId}</code>\n` +
+            `${E.game} PUBG ID: <code>${order.pubgId}</code>\n` +
             `📦 Пакет: <b>${formatPackageLabel(order.package)}</b>\n` +
-            `💰 Сумма: <b>${order.package.price}₽</b>\n` +
+            `${E.money} Сумма: <b>${order.package.price}₽</b>\n` +
             `🎯 Игра: PUBG Mobile`,
           parse_mode: "HTML",
           reply_markup: adminOrderKeyboard(orderId),
@@ -534,13 +562,19 @@ export function createBot(): Bot<BotContext> {
     ctx.session = initialSession();
     await ctx.answerCallbackQuery("Отменено");
     await ctx.editMessageText("❌ Операция отменена.");
-    await ctx.reply("Главное меню:", { reply_markup: mainMenuKeyboard() });
+    await ctx.reply(
+      `${E.smile} Главное меню:`,
+      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
+    );
   });
 
   // ─── Fallback: текст вне диалога ─────────────────────────────────────────
   bot.on("message:text", async (ctx) => {
     if (ctx.session.step === "idle") {
-      await ctx.reply("Используйте кнопки меню ниже 👇", { reply_markup: mainMenuKeyboard() });
+      await ctx.reply(
+        `${E.smile} Используйте кнопки меню ниже:`,
+        { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
+      );
     }
   });
 
@@ -565,18 +599,23 @@ async function notifyAdmin(
   paymentUrl?: string,
 ): Promise<void> {
   if (!ADMIN_ID) return;
+  // E is not accessible here (module scope) — inline the needed ones
+  const eGame  = `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji>`;
+  const eMoney = `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji>`;
+  const eCard  = `<tg-emoji emoji-id="5242339014509338484">💳</tg-emoji>`;
+  const eRocket = `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji>`;
   try {
     const userTag = order.username ? `@${order.username}` : `${order.firstName ?? ""} (ID: ${order.userId})`;
     await api.sendMessage(
       ADMIN_ID,
       `🛒 <b>Новый заказ #${order.id}</b>\n\n` +
         `👤 Покупатель: ${userTag}\n` +
-        `🎮 PUBG ID: <code>${order.pubgId}</code>\n` +
+        `${eGame} PUBG ID: <code>${order.pubgId}</code>\n` +
         `📦 Пакет: ${order.package.uc} UC\n` +
-        `💰 Сумма: ${order.package.price}₽\n` +
+        `${eMoney} Сумма: ${order.package.price}₽\n` +
         `🎯 Игра: PUBG Mobile\n` +
-        `💳 Оплата: ${order.paymentMethod}\n` +
-        (paymentUrl ? `🔗 Ссылка: ${paymentUrl}` : ""),
+        `${eCard} Оплата: ${order.paymentMethod}\n` +
+        (paymentUrl ? `${eRocket} Ссылка: ${paymentUrl}` : ""),
       { parse_mode: "HTML" },
     );
   } catch { /* ignore */ }
