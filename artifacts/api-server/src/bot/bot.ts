@@ -63,11 +63,12 @@ export function createBot(): Bot<BotContext> {
     ctx.session = initialSession();
     const name = ctx.from?.first_name ?? "друг";
     await ctx.reply(
-      `Добро пожаловать, ${name}! 🔥\n\n` +
-        `Это автоматический бот пополнения UC для PUBG Mobile.\n` +
-        `Я мгновенно доставлю UC на ваш аккаунт 24/7.\n` +
-        `Ваши покупки полностью защищены, вы также можете запросить чек на любое пополнение.`,
-      { reply_markup: mainMenuKeyboard() },
+      `Добро пожаловать, <b>${name}</b>! <tg-emoji emoji-id="5309829172820981326">🔥</tg-emoji>\n\n` +
+        `<tg-emoji emoji-id="5240043831230999683">🎮</tg-emoji> Автоматический бот пополнения <b>UC для PUBG Mobile</b>.\n` +
+        `<tg-emoji emoji-id="5343941044331357178">🚀</tg-emoji> Мгновенная доставка UC на ваш аккаунт <b>24/7</b>.\n` +
+        `<tg-emoji emoji-id="5240033914151510928">💵</tg-emoji> Выгодные цены и большой выбор пакетов UC.\n` +
+        `<tg-emoji emoji-id="5341329691330487377">❤️</tg-emoji> Покупки полностью защищены — чек по запросу.`,
+      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
 
