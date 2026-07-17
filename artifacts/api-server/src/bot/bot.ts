@@ -277,7 +277,7 @@ export function createBot(): Bot<BotContext> {
   });
 
   // ─── Главное меню ─────────────────────────────────────────────────────────
-  bot.hears("🎮 Купить UC / VIP / ПП", async (ctx) => {
+  bot.hears("Купить UC / VIP / ПП", async (ctx) => {
     ctx.session = initialSession();
     await ctx.reply(
       `${E.game} Выберите категорию:`,
@@ -285,7 +285,7 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  bot.hears("💰 Купить UC", async (ctx) => {
+  bot.hears("Купить UC", async (ctx) => {
     ctx.session = initialSession();
     await ctx.reply(
       `${E.rocket} Пополнение происходит автоматически в течение <b>1–5 минут</b>.\n` +
@@ -323,14 +323,14 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  bot.hears("🎮 Все игры", async (ctx) => {
+  bot.hears("Все игры", async (ctx) => {
     await ctx.reply(
       `${E.game} <b>Все игры</b>\n\nДля уточнения списка игр и цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
     );
   });
 
-  bot.hears("❓ Помощь", async (ctx) => {
+  bot.hears("Помощь", async (ctx) => {
     await ctx.reply(
       `${E.smile} <b>Часто задаваемые вопросы</b>\n\n` +
         `<b>1)</b> Зачисление может идти до 3 минут. Если вы приобрели 720UC, сначала придёт 660UC, потом 60UC. Так же с другими пакетами:\n` +
@@ -349,7 +349,7 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  bot.hears("📝 Отзывы", async (ctx) => {
+  bot.hears("Отзывы", async (ctx) => {
     await ctx.reply(
       `${E.heart} <b>Отзывы</b> — ${REVIEWS_LINK}\n🔧 <b>Тех. поддержка</b> — ${SUPPORT_USERNAME}`,
       { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
