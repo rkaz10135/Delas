@@ -11,7 +11,8 @@ export type SessionStep =
   | "awaiting_screenshot"
   | "awaiting_broadcast_msg"
   | "awaiting_requisites"
-  | "awaiting_prices";
+  | "awaiting_prices"
+  | "awaiting_new_admin";
 
 export interface SessionData {
   step: SessionStep;

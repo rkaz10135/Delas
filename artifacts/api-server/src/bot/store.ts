@@ -2,6 +2,38 @@ import { randomUUID } from "node:crypto";
 import type { Order, UCPackage } from "./types.js";
 import { UC_BASE } from "./packages.js";
 
+// ─── Admin management ─────────────────────────────────────────────────────────
+// rootAdminId — владелец, его нельзя удалить
+let rootAdminId = 0;
+const extraAdmins = new Set<number>();
+
+export function initAdmins(rootId: number): void {
+  rootAdminId = rootId;
+}
+
+export function isAdminId(userId: number): boolean {
+  return userId === rootAdminId || extraAdmins.has(userId);
+}
+
+export function getRootAdminId(): number {
+  return rootAdminId;
+}
+
+export function getAdmins(): number[] {
+  return [rootAdminId, ...Array.from(extraAdmins)];
+}
+
+export function addAdmin(userId: number): boolean {
+  if (userId === rootAdminId || extraAdmins.has(userId)) return false;
+  extraAdmins.add(userId);
+  return true;
+}
+
+export function removeAdmin(userId: number): boolean {
+  if (userId === rootAdminId) return false; // нельзя удалить владельца
+  return extraAdmins.delete(userId);
+}
+
 // ─── User tracking ────────────────────────────────────────────────────────────
 const userIds = new Set<number>();
 

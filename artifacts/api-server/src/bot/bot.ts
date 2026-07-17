@@ -9,6 +9,7 @@ import {
   adminOrderKeyboard,
   broadcastConfirmKeyboard,
   adminPanelKeyboard,
+  adminListKeyboard,
 } from "./keyboards.js";
 import { formatPackageLabel, UC_BASE } from "./packages.js";
 import {
@@ -25,6 +26,12 @@ import {
   getAllOrders,
   getRequisites,
   setRequisites,
+  initAdmins,
+  isAdminId,
+  getRootAdminId,
+  getAdmins,
+  addAdmin,
+  removeAdmin,
 } from "./store.js";
 import { createCryptoBotInvoice } from "./payments/cryptobot.js";
 import { createLavaInvoice } from "./payments/lava.js";
@@ -68,12 +75,15 @@ function initialSession(): SessionData {
 }
 
 function isAdmin(ctx: BotContext): boolean {
-  return ctx.from?.id === ADMIN_ID;
+  return ctx.from?.id !== undefined && isAdminId(ctx.from.id);
 }
 
 export function createBot(): Bot<BotContext> {
   const token = process.env["TELEGRAM_BOT_TOKEN"];
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
+
+  // Инициализируем список администраторов (корневой берётся из env)
+  initAdmins(ADMIN_ID);
 
   const bot = new Bot<BotContext>(token);
   bot.use(session<SessionData, BotContext>({ initial: initialSession }));
@@ -187,6 +197,92 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
+  // ─── Admin: список администраторов ──────────────────────────────────────
+  bot.callbackQuery("admin:admins", async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
+    await ctx.answerCallbackQuery();
+    const admins = getAdmins();
+    const rootId = getRootAdminId();
+    const lines = admins.map((id) =>
+      id === rootId ? `👑 <code>${id}</code> — владелец` : `👤 <code>${id}</code>`,
+    ).join("\n");
+    await ctx.reply(
+      `${E.crown} <b>Администраторы</b>\n\n${lines}\n\n` +
+        `Чтобы добавить — нажмите кнопку ниже.\n` +
+        `Чтобы удалить — нажмите ❌ рядом с нужным ID.`,
+      { parse_mode: "HTML", reply_markup: adminListKeyboard(admins, rootId) },
+    );
+  });
+
+  // ─── Admin: добавить администратора ─────────────────────────────────────
+  bot.callbackQuery("admin:add", async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
+    ctx.session = { ...initialSession(), step: "awaiting_new_admin" };
+    await ctx.answerCallbackQuery();
+    await ctx.reply(
+      `${E.crown} <b>Добавить администратора</b>\n\n` +
+        `Отправьте <b>Telegram ID</b> нового администратора (только цифры),\n` +
+        `либо <b>перешлите</b> любое его сообщение в этот чат.\n\n` +
+        `<i>Для отмены отправьте /admin</i>`,
+      { parse_mode: "HTML" },
+    );
+  });
+
+  // ─── Admin: удалить администратора ──────────────────────────────────────
+  bot.callbackQuery(/^admin:rm:(\d+)$/, async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
+    const targetId = Number(ctx.match[1]);
+    const removed = removeAdmin(targetId);
+    if (!removed) {
+      await ctx.answerCallbackQuery("Нельзя удалить владельца");
+      return;
+    }
+    await ctx.answerCallbackQuery(`Удалён: ${targetId}`);
+    // Обновляем список в том же сообщении
+    const admins = getAdmins();
+    const rootId = getRootAdminId();
+    const lines = admins.map((id) =>
+      id === rootId ? `👑 <code>${id}</code> — владелец` : `👤 <code>${id}</code>`,
+    ).join("\n");
+    await ctx.editMessageText(
+      `${E.crown} <b>Администраторы</b>\n\n${lines}\n\n` +
+        `Чтобы добавить — нажмите кнопку ниже.\n` +
+        `Чтобы удалить — нажмите ❌ рядом с нужным ID.`,
+      { parse_mode: "HTML", reply_markup: adminListKeyboard(admins, rootId) },
+    );
+    // Уведомляем удалённого
+    try {
+      await ctx.api.sendMessage(targetId,
+        `⛔ <b>Вы были удалены из администраторов бота.</b>`,
+        { parse_mode: "HTML" },
+      );
+    } catch { /* пользователь мог заблокировать бота */ }
+  });
+
+  // ─── Admin: заглушка для кнопок-отображений ─────────────────────────────
+  bot.callbackQuery("admin:noop", async (ctx) => {
+    await ctx.answerCallbackQuery();
+  });
+
+  // ─── Admin: назад в панель ───────────────────────────────────────────────
+  bot.callbackQuery("admin:back", async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCallbackQuery("⛔"); return; }
+    await ctx.answerCallbackQuery();
+    const stats = getAllOrders();
+    const completed = stats.filter((o) => o.status === "completed").length;
+    const pending = stats.filter((o) =>
+      ["pending", "awaiting_screenshot", "awaiting_approval"].includes(o.status),
+    ).length;
+    await ctx.editMessageText(
+      `⚙️ <b>Панель администратора</b>\n\n` +
+        `👥 Пользователей: <b>${getUserCount()}</b>\n` +
+        `📦 Заказов всего: <b>${stats.length}</b>\n` +
+        `${E.check} Выполнено: <b>${completed}</b>\n` +
+        `⏳ В ожидании: <b>${pending}</b>`,
+      { parse_mode: "HTML", reply_markup: adminPanelKeyboard() },
+    );
+  });
+
   // ─── Admin: получить сообщение для рассылки ───────────────────────────────
   bot.on("message", async (ctx, next) => {
     if (!isAdmin(ctx) || ctx.session.step !== "awaiting_broadcast_msg") {
@@ -268,6 +364,63 @@ export function createBot(): Bot<BotContext> {
       `${E.check} <b>Цены обновлены!</b>\n\n${priceList}`,
       { parse_mode: "HTML", reply_markup: adminPanelKeyboard() },
     );
+  });
+
+  // ─── Admin: добавить администратора (ввод ID или пересылка) ─────────────
+  bot.on("message", async (ctx, next) => {
+    if (!isAdmin(ctx) || ctx.session.step !== "awaiting_new_admin") { await next(); return; }
+
+    let newId: number | null = null;
+
+    // Способ 1: пересланное сообщение
+    const fwd = ctx.message.forward_origin;
+    if (fwd && fwd.type === "user") {
+      newId = fwd.sender_user.id;
+    }
+
+    // Способ 2: текстовый ID
+    if (!newId && "text" in ctx.message) {
+      const n = Number(ctx.message.text?.trim());
+      if (Number.isInteger(n) && n > 0) newId = n;
+    }
+
+    if (!newId) {
+      await ctx.reply(
+        `❌ Не удалось определить пользователя.\n\n` +
+          `Отправьте <b>числовой Telegram ID</b> или <b>перешлите</b> сообщение нужного человека.\n` +
+          `<i>Для отмены — /admin</i>`,
+        { parse_mode: "HTML" },
+      );
+      return;
+    }
+
+    ctx.session = initialSession();
+    const added = addAdmin(newId);
+
+    if (!added) {
+      await ctx.reply(
+        `ℹ️ Пользователь <code>${newId}</code> уже является администратором.`,
+        { parse_mode: "HTML", reply_markup: adminPanelKeyboard() },
+      );
+      return;
+    }
+
+    const admins = getAdmins();
+    const rootId = getRootAdminId();
+    await ctx.reply(
+      `${E.check} Администратор <code>${newId}</code> добавлен!`,
+      { parse_mode: "HTML", reply_markup: adminListKeyboard(admins, rootId) },
+    );
+
+    // Уведомляем нового администратора
+    try {
+      await ctx.api.sendMessage(
+        newId,
+        `${E.crown} <b>Вы назначены администратором бота!</b>\n\n` +
+          `Используйте /admin для доступа к панели управления.`,
+        { parse_mode: "HTML" },
+      );
+    } catch { /* пользователь мог не запускать бота */ }
   });
 
   // ─── Admin: одобрить / отклонить заказ ───────────────────────────────────

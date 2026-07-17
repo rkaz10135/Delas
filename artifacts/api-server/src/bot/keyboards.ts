@@ -3,12 +3,10 @@ import { getUCPackages } from "./store.js";
 import { formatPackageBtnLabel, ucIconId } from "./packages.js";
 
 // ─── Emoji IDs для .icon() на кнопках ────────────────────────────────────────
-// Метод .icon(id) ставит анимированный custom emoji перед текстом кнопки.
-// Требует Telegram Premium у владельца бота.
 const I = {
-  // Method_UZ_UC — UC / деньги / оплата
+  // Method_UZ_UC — UC / деньги / оплата / общее
   fire:       "5309829172820981326", // 🔥
-  game:       "5240043831230999683", // 🎮 — джойстик UC-шопа
+  game:       "5240043831230999683", // 🎮
   rocket:     "5343941044331357178", // 🚀
   money:      "5240033914151510928", // 💵
   heart:      "5341329691330487377", // ❤️
@@ -16,14 +14,14 @@ const I = {
   smile:      "5341374981760623926", // 😊
   like:       "5309900946019463356", // 👍
   // primeASTARTA_by_TgEmodziBot — PUBG / VIP / успех
-  gem:        "5411239578382123177", // 💎 — крипта / VIP
-  crown:      "5408978132071891887", // 👑 — VIP / Боевой пропуск
-  star:       "5408865737072723534", // 🌟 — Боевой пропуск / звезда
-  check:      "5408975945933538339", // ✅ — одобрить
-  priceEdit:  "5409351390499720550", // 💵 — UC цена (primeASTARTA)
+  gem:        "5411239578382123177", // 💎
+  crown:      "5408978132071891887", // 👑
+  star:       "5408865737072723534", // 🌟
+  check:      "5408975945933538339", // ✅
+  priceEdit:  "5409351390499720550", // 💵 UC (primeASTARTA)
   // GamingPack_M — Steam / общий гейминг
-  joystick:   "5811984366678576535", // 🕹 — все игры
-  controller: "5811944913108998557", // 🎮 — Steam
+  joystick:   "5811984366678576535", // 🕹
+  controller: "5811944913108998557", // 🎮
 } as const;
 
 // ─── Главное меню ─────────────────────────────────────────────────────────────
@@ -48,7 +46,6 @@ export function buyMenuKeyboard(): Keyboard {
 }
 
 // ─── Список UC-пакетов (inline) ───────────────────────────────────────────────
-// UC emoji по размеру: маленький пакет = одна купюра, большой = стопка
 export function ucPackagesKeyboard(): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   const packages = getUCPackages();
@@ -72,7 +69,7 @@ export function paymentMethodKeyboard(orderId: string): InlineKeyboard {
   return kb;
 }
 
-// ─── Кнопки одобрения / отклонения заказа (inline, для админа) ───────────────
+// ─── Кнопки одобрения / отклонения заказа (admin) ────────────────────────────
 export function adminOrderKeyboard(orderId: string): InlineKeyboard {
   return new InlineKeyboard()
     .text("Выдать", `order:approve:${orderId}`).icon(I.check)
@@ -92,5 +89,24 @@ export function adminPanelKeyboard(): InlineKeyboard {
     .text("Рассылка", "admin:broadcast").icon(I.fire).row()
     .text("Реквизиты", "admin:requisites").icon(I.card).row()
     .text("Изменить цены UC", "admin:prices").icon(I.priceEdit).row()
+    .text("Администраторы", "admin:admins").icon(I.crown).row()
     .text("Статистика", "admin:stats").icon(I.money);
+}
+
+// ─── Управление администраторами (inline) ─────────────────────────────────────
+// rootAdminId — не получает кнопку «Удалить»
+export function adminListKeyboard(admins: number[], rootAdminId: number): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  for (const id of admins) {
+    const label = id === rootAdminId ? `👑 ${id} (владелец)` : `👤 ${id}`;
+    if (id === rootAdminId) {
+      // Владелца нельзя удалить — просто отображаем
+      kb.text(label, `admin:noop`).row();
+    } else {
+      kb.text(label, `admin:noop`).text("❌ Удалить", `admin:rm:${id}`).row();
+    }
+  }
+  kb.text("Добавить администратора", "admin:add").icon(I.like).row();
+  kb.text("◀️ Назад", "admin:back");
+  return kb;
 }
