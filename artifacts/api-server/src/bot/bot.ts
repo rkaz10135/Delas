@@ -65,9 +65,7 @@ const E = {
   gun:        `<tg-emoji emoji-id="5411467246008549857">🔫</tg-emoji>`,
   pubgGame:   `<tg-emoji emoji-id="5312471814658605731">🎮</tg-emoji>`,
   trophy:     `<tg-emoji emoji-id="5409095620902275464">🏆</tg-emoji>`,
-  // ── GamingPack_M — Steam / общий гейминг ──
-  joystick:   `<tg-emoji emoji-id="5811984366678576535">🕹</tg-emoji>`,
-  controller: `<tg-emoji emoji-id="5811944913108998557">🎮</tg-emoji>`,
+
 } as const;
 
 function initialSession(): SessionData {
@@ -504,19 +502,6 @@ export function createBot(): Bot<BotContext> {
     );
   });
 
-  bot.hears("Пополнить Steam", async (ctx) => {
-    await ctx.reply(
-      `${E.controller} <b>Пополнение Steam</b>\n\nДля заказа обращайтесь к оператору: ${SUPPORT_USERNAME}`,
-      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
-    );
-  });
-
-  bot.hears("Все игры", async (ctx) => {
-    await ctx.reply(
-      `${E.joystick} <b>Все игры</b>\n\nДля уточнения списка игр и цен обращайтесь к оператору: ${SUPPORT_USERNAME}`,
-      { parse_mode: "HTML", reply_markup: mainMenuKeyboard() },
-    );
-  });
 
   bot.hears("Помощь", async (ctx) => {
     await ctx.reply(

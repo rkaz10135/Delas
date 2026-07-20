@@ -19,17 +19,13 @@ const I = {
   star:       "5408865737072723534", // 🌟
   check:      "5408975945933538339", // ✅
   priceEdit:  "5409351390499720550", // 💵 UC (primeASTARTA)
-  // GamingPack_M — Steam / общий гейминг
-  joystick:   "5811984366678576535", // 🕹
-  controller: "5811944913108998557", // 🎮
 } as const;
 
 // ─── Главное меню ─────────────────────────────────────────────────────────────
 export function mainMenuKeyboard(): Keyboard {
   return new Keyboard()
     .text("Купить UC / VIP / ПП").icon(I.game).row()
-    .text("🐔 Купить популярность").text("Пополнить Steam").icon(I.controller).row()
-    .text("Все игры").icon(I.joystick).row()
+    .text("🐔 Купить популярность").row()
     .text("Помощь").icon(I.smile).text("Отзывы").icon(I.heart)
     .resized()
     .persistent();
